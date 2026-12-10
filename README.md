@@ -36,6 +36,15 @@
 | 手机 | 安卓（建议 Android 11+，支持“无线调试”） |
 | 网络 | 手机与电脑在同一网络（同一 WiFi，或 Tailscale / ZeroTier 等内网） |
 
+## 🍎 macOS / Linux 跨平台版
+
+除 Windows 外，还提供 **macOS / Linux 可用的跨平台版本**（Python + tkinter GUI，功能一致：自动探测、多设备、熄屏、音频、配对）：
+
+- 目录：[`macos/`](macos/) · 说明：[`macos/README-macOS.md`](macos/README-macOS.md)
+- 安装依赖：`brew install scrcpy python-tk`
+- 运行：`python3 macos/scrcpy_controller.py`
+- 打包成 `.app`：`bash macos/build_app.sh`
+
 ## 🚀 快速开始
 
 ### 1. 下载
