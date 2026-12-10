@@ -1,0 +1,17 @@
+# 构建产物
+dist/
+*.exe
+*.zip
+*.pdb
+*.log
+
+# 本地/编辑器
+.vs/
+.vscode/
+*.user
+*.suo
+bin/
+obj/
+
+# 说明：不提交 scrcpy 二进制（体积大），发布时作为 Release 附件上传
+scrcpy/
