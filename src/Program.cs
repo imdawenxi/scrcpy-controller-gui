@@ -476,39 +476,41 @@ namespace ScrcpyController
                     SetStatus("探测中...");
                     string found = null;
 
-                    // 0) 先试已知端口（切换设备优先用该设备端口，其次上次端口）
-                    string trySerial = !string.IsNullOrEmpty(forcedSerial) ? forcedSerial : lastSerial;
-                    if (!string.IsNullOrEmpty(trySerial))
+                    // ① 优先：局域网 mDNS 自动发现（同一 WiFi 首选，最快、无需 Tailscale）
+                    Log("① 优先 mDNS 局域网自动发现...");
+                    try
                     {
-                        Log("⓪ 尝试已知设备 " + trySerial + " ...");
-                        string[] pp = trySerial.Split(':');
-                        int lport;
-                        if (pp.Length == 2 && int.TryParse(pp[1], out lport))
+                        string maddr = MdnsDetect();
+                        if (maddr != null)
                         {
-                            found = AdbConnectVerify(pp[0], lport);
-                            if (found != null) Log("该端口仍可用: " + found);
-                            if (cancelScan) { Log("已取消探测。"); return; }
+                            Match mm = Regex.Match(maddr, @"(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})");
+                            if (mm.Success)
+                            {
+                                found = AdbConnectVerify(mm.Groups[1].Value, int.Parse(mm.Groups[2].Value));
+                                if (found != null) Log("局域网发现并连接: " + found);
+                            }
+                            else { found = maddr; Log("局域网发现设备: " + found); }
                         }
                     }
-                    // 1) mDNS
+                    catch (Exception ex) { Log("mDNS 出错: " + ex.Message); }
+                    if (cancelScan) { Log("已取消探测。"); return; }
+
+                    // ② 其次：已知设备/上次端口（跨网络 / Tailscale 场景的快速尝试）
                     if (found == null)
                     {
-                        Log("① 尝试 mDNS 自动发现...");
-                        try
+                        string trySerial = !string.IsNullOrEmpty(forcedSerial) ? forcedSerial : lastSerial;
+                        if (!string.IsNullOrEmpty(trySerial))
                         {
-                            string maddr = MdnsDetect();
-                            if (maddr != null)
+                            Log("② 尝试已知设备 " + trySerial + " ...");
+                            string[] pp = trySerial.Split(':');
+                            int lport;
+                            if (pp.Length == 2 && int.TryParse(pp[1], out lport))
                             {
-                                Match mm = Regex.Match(maddr, @"(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})");
-                                if (mm.Success)
-                                {
-                                    found = AdbConnectVerify(mm.Groups[1].Value, int.Parse(mm.Groups[2].Value));
-                                    if (found != null) Log("mDNS 发现并连接: " + found);
-                                }
-                                else { found = maddr; Log("mDNS 发现设备: " + found); }
+                                found = AdbConnectVerify(pp[0], lport);
+                                if (found != null) Log("该端口仍可用: " + found);
+                                if (cancelScan) { Log("已取消探测。"); return; }
                             }
                         }
-                        catch (Exception ex) { Log("mDNS 出错: " + ex.Message); }
                     }
 
                     // 2) 确定 IP
