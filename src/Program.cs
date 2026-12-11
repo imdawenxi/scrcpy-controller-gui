@@ -443,30 +443,47 @@ namespace ScrcpyController
                             return;
                         }
 
-                        // 3) 端口扫描
+                        // 3) 端口探测：优先直连（手机屏幕上的端口），再扫描
                         if (HostLikelyDrops(ip))
                             Log("注意：该 IP 对关闭端口无响应（可能不可达/被防火墙丢包），扫描会很慢；若不确定请点『取消探测』核对 IP。");
                         if (cancelScan) { Log("已取消探测。"); return; }
-                        Log("② 扫描 " + ip + " 端口 " + ps + "-" + pe + " ...");
-                        Stopwatch sw = Stopwatch.StartNew();
-                        int mid = Math.Min(pe, 50000);
-                        List<int> ports = ScanPorts(ip, ps, mid, 220, 600);
-                        if (ports.Count == 0 && pe > 50000 && !cancelScan)
-                        {
-                            Log("   前段未发现，继续扫描 " + (mid + 1) + "-" + pe + " ...");
-                            ports = ScanPorts(ip, mid + 1, pe, 220, 600);
-                        }
-                        sw.Stop();
-                        if (ports.Count == 0) Log("扫描结束，未发现开放端口（用时 " + sw.Elapsed.TotalSeconds.ToString("0.0") + "s）。");
-                        else Log("开放端口: " + string.Join(",", ports.Select(delegate(int x) { return x.ToString(); }).ToArray()) + "（用时 " + sw.Elapsed.TotalSeconds.ToString("0.0") + "s）");
 
-                        // 4) adb connect 验证
-                        Log("③ 逐个尝试 adb 连接以确认 adb 端口...");
-                        foreach (int pt in ports)
+                        if (ps == pe)
                         {
-                            if (cancelScan) { Log("已取消探测。"); return; }
-                            string s = AdbConnectVerify(ip, pt);
-                            if (s != null) { found = s; break; }
+                            Log("② 直连指定端口 " + ip + ":" + ps + " ...");
+                            found = AdbConnectVerify(ip, ps);
+                            if (found != null) Log("直连成功: " + found);
+                        }
+                        else
+                        {
+                            // 先试起始端口（通常等于手机当前无线调试端口）。adb connect 自带较长超时，适合 Tailscale 等高延迟网络
+                            Log("② 先尝试起始端口 " + ip + ":" + ps + " ...");
+                            found = AdbConnectVerify(ip, ps);
+                            if (found != null) Log("起始端口可用: " + found);
+                        }
+
+                        if (found == null && ps != pe)
+                        {
+                            Log("②' 扫描 " + ip + " 端口 " + ps + "-" + pe + " ...");
+                            Stopwatch sw = Stopwatch.StartNew();
+                            int mid = Math.Min(pe, 50000);
+                            List<int> ports = ScanPorts(ip, ps, mid, 1200, 600);
+                            if (ports.Count == 0 && pe > 50000 && !cancelScan)
+                            {
+                                Log("   前段未发现，继续扫描 " + (mid + 1) + "-" + pe + " ...");
+                                ports = ScanPorts(ip, mid + 1, pe, 1200, 600);
+                            }
+                            sw.Stop();
+                            if (ports.Count == 0) Log("扫描结束，未发现开放端口（用时 " + sw.Elapsed.TotalSeconds.ToString("0.0") + "s）。");
+                            else Log("开放端口: " + string.Join(",", ports.Select(delegate(int x) { return x.ToString(); }).ToArray()) + "（用时 " + sw.Elapsed.TotalSeconds.ToString("0.0") + "s）");
+
+                            Log("③ 逐个尝试 adb 连接以确认 adb 端口...");
+                            foreach (int pt in ports)
+                            {
+                                if (cancelScan) { Log("已取消探测。"); return; }
+                                string s = AdbConnectVerify(ip, pt);
+                                if (s != null) { found = s; break; }
+                            }
                         }
                     }
 
