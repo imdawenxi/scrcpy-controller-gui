@@ -145,10 +145,14 @@ publish.ps1               一键发布到 GitHub
 
 如果这个项目帮你省了时间，欢迎请我喝杯咖啡 ☕ —— 你的支持是我持续维护的动力。
 
-- 💖 **GitHub Sponsors**：<https://github.com/sponsors/t0ber00t>
-- 也可以点仓库右上角的 **Sponsor / 赞助** 按钮选择方式
+- 💖 **爱发电**（支持支付宝 / 微信）：<https://afdian.com/a/imdawenxi>
+- 📱 **微信扫码赞赏**：
 
-> GitHub Sponsors 需作者在 *Settings → Sponsors* 开通并绑定收款方式后，按钮才正式生效。
+<p align="center">
+  <img src="assets/wechat_tip_qr.png" width="260" alt="微信赞赏码">
+</p>
+
+> 也可以在爱发电页面选择金额赞助；仓库右上角「Sponsor」按钮指向爱发电。
 
 ## ⚠️ 免责声明
 
