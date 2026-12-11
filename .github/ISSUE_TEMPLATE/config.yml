@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: "💬 使用问题 / 讨论"
+    url: "https://github.com/imdawenxi/scrcpy-controller-gui/issues"
+    about: "使用前请先搜索已有 Issue，避免重复提问"
+  - name: "☕ 赞助支持"
+    url: "https://afdian.com/a/imdawenxi"
+    about: "如果项目帮到你，欢迎请我喝杯咖啡"
