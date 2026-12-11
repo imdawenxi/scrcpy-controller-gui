@@ -375,14 +375,34 @@ namespace ScrcpyController
             string serial = ip + ":" + port;
             int e1;
             Run(adbPath, "connect " + serial, 6000, out e1);
-            for (int i = 0; i < 6; i++)
+            for (int i = 0; i < 4; i++)
             {
                 Thread.Sleep(400);
                 int e2;
                 string o2 = Run(adbPath, "devices", 6000, out e2);
                 if (Regex.IsMatch(o2, Regex.Escape(serial) + @"\s+device"))
                     return serial;
+                // 若显示 offline（会话变脏），断开重连一次
+                if (i == 1 && Regex.IsMatch(o2, Regex.Escape(serial) + @"\s+offline"))
+                {
+                    Log("检测到 " + serial + " 处于 offline，正在断开重连...");
+                    Run(adbPath, "disconnect " + serial, 4000, out e2);
+                    Thread.Sleep(400);
+                    Run(adbPath, "connect " + serial, 6000, out e2);
+                }
             }
+            // 兜底：重启 adb 服务再连一次（解决顽固 offline）
+            int e3;
+            Log("尝试重启 adb 服务后重连 " + serial + " ...");
+            Run(adbPath, "disconnect " + serial, 4000, out e3);
+            Run(adbPath, "kill-server", 6000, out e3);
+            Thread.Sleep(700);
+            Run(adbPath, "start-server", 8000, out e3);
+            Run(adbPath, "connect " + serial, 8000, out e3);
+            Thread.Sleep(900);
+            string o4 = Run(adbPath, "devices", 6000, out e3);
+            if (Regex.IsMatch(o4, Regex.Escape(serial) + @"\s+device"))
+                return serial;
             return null;
         }
 
