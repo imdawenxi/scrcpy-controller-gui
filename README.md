@@ -141,6 +141,15 @@ publish.ps1               一键发布到 GitHub
 
 本项目代码采用 **MIT** 许可。内置/调用的 **scrcpy** 与 **Android platform-tools / adb** 均为 **Apache-2.0**，版权归各自作者所有，详见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
 
+## ☕ 请我喝杯咖啡
+
+如果这个项目帮你省了时间，欢迎请我喝杯咖啡 ☕ —— 你的支持是我持续维护的动力。
+
+- 💖 **GitHub Sponsors**：<https://github.com/sponsors/t0ber00t>
+- 也可以点仓库右上角的 **Sponsor / 赞助** 按钮选择方式
+
+> GitHub Sponsors 需作者在 *Settings → Sponsors* 开通并绑定收款方式后，按钮才正式生效。
+
 ## ⚠️ 免责声明
 
 本工具仅供学习及**控制你拥有或已获授权**的设备使用。使用者需自行承担合规与法律责任。
