@@ -102,7 +102,7 @@ def adb_connect_verify(ip, port):
     return None
 
 
-def scan_ports(ip, start, end, timeout=0.25, workers=400, stop_flag=None, progress=None):
+def scan_ports(ip, start, end, timeout=1.2, workers=400, stop_flag=None, progress=None):
     open_ports = []
     lock = threading.Lock()
     state = {"idx": start}
@@ -402,28 +402,34 @@ class App(tk.Tk):
                 found = mdns_detect()
                 if found:
                     self.log("mDNS 发现: %s" % found)
-            # ② IP
+            # ② IP：优先直连（手机当前端口），再扫描
             if not found and not self.cancel.is_set():
                 if not ip:
                     self.log("请填写手机 IP（局域网 192.168.x.x，Tailscale 100.x）。")
                     return
-                self.log("② 扫描 %s 端口 %d-%d ..." % (ip, ps, pe))
-                t0 = time.time()
-                mid = min(pe, 50000)
-                ports = scan_ports(ip, ps, mid, stop_flag=self.cancel,
-                                   progress=lambda d, t: self.log("...已扫描 %d/%d" % (d, t)))
-                if not ports and pe > 50000 and not self.cancel.is_set():
-                    self.log("   前段未发现，继续 %d-%d ..." % (mid + 1, pe))
-                    ports = scan_ports(ip, mid + 1, pe, stop_flag=self.cancel)
-                self.log("开放端口: %s (%.1fs)" % (ports or "无", time.time() - t0))
-                self.log("③ adb 连接验证...")
-                for p in ports:
-                    if self.cancel.is_set():
-                        return
-                    s = adb_connect_verify(ip, p)
-                    if s:
-                        found = s
-                        break
+                # 先试起始端口（通常等于手机当前无线调试端口）。adb connect 自带长超时，适合 Tailscale 高延迟
+                self.log("② 先尝试起始端口 %s:%d ..." % (ip, ps))
+                found = adb_connect_verify(ip, ps)
+                if found:
+                    self.log("起始端口可用: %s" % found)
+                if not found and ps != pe and not self.cancel.is_set():
+                    self.log("②' 扫描 %s 端口 %d-%d ..." % (ip, ps, pe))
+                    t0 = time.time()
+                    mid = min(pe, 50000)
+                    ports = scan_ports(ip, ps, mid, stop_flag=self.cancel,
+                                       progress=lambda d, t: self.log("...已扫描 %d/%d" % (d, t)))
+                    if not ports and pe > 50000 and not self.cancel.is_set():
+                        self.log("   前段未发现，继续 %d-%d ..." % (mid + 1, pe))
+                        ports = scan_ports(ip, mid + 1, pe, stop_flag=self.cancel)
+                    self.log("开放端口: %s (%.1fs)" % (ports or "无", time.time() - t0))
+                    self.log("③ adb 连接验证...")
+                    for p in ports:
+                        if self.cancel.is_set():
+                            return
+                        s = adb_connect_verify(ip, p)
+                        if s:
+                            found = s
+                            break
             if self.cancel.is_set():
                 self.log("已取消探测。")
                 return
