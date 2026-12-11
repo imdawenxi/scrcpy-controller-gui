@@ -207,10 +207,19 @@ namespace ScrcpyController
                 psi.CreateNoWindow = true;
                 using (Process p = Process.Start(psi))
                 {
-                    string so = p.StandardOutput.ReadToEnd();
-                    string se = p.StandardError.ReadToEnd();
-                    if (!p.WaitForExit(timeoutMs)) { try { p.Kill(); } catch { } }
+                    System.Threading.Tasks.Task<string> soT = p.StandardOutput.ReadToEndAsync();
+                    System.Threading.Tasks.Task<string> seT = p.StandardError.ReadToEndAsync();
+                    int waited = 0;
+                    while (!p.WaitForExit(150))
+                    {
+                        waited += 150;
+                        if (cancelScan || waited >= timeoutMs) { try { p.Kill(); } catch { } break; }
+                    }
+                    try { p.WaitForExit(1500); } catch { }
                     exitCode = p.HasExited ? p.ExitCode : -1;
+                    string so = "", se = "";
+                    try { if (soT.Wait(1500)) so = soT.Result; } catch { }
+                    try { if (seT.Wait(1500)) se = seT.Result; } catch { }
                     return (so + "\n" + se).Trim();
                 }
             }
@@ -370,39 +379,80 @@ namespace ScrcpyController
             return true;
         }
 
+        bool SleepCancel(int ms)
+        {
+            int left = ms;
+            while (left > 0)
+            {
+                if (cancelScan) return true;
+                int s = Math.Min(100, left);
+                Thread.Sleep(s);
+                left -= s;
+            }
+            return cancelScan;
+        }
+
+        string OnlineSerial(string devicesOut, string preferIp)
+        {
+            string best = null;
+            foreach (string raw in devicesOut.Split('\n'))
+            {
+                string line = raw.Trim();
+                if (line.Length == 0) continue;
+                if (line.StartsWith("List of devices")) continue;
+                string[] tk = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                if (tk.Length < 2 || tk[1] != "device") continue;
+                string s = tk[0];
+                if (preferIp != null && s.IndexOf(preferIp, StringComparison.Ordinal) >= 0) return s;
+                if (s.StartsWith("adb-")) return s;   // Android 无线调试的 mDNS 名称（adb devices 里的真实 serial）
+                if (best == null) best = s;
+            }
+            return best;
+        }
+
+        bool IsOurSerial(string s, string ip)
+        {
+            return s != null && (s.IndexOf(ip, StringComparison.Ordinal) >= 0 || s.StartsWith("adb-"));
+        }
+
         string AdbConnectVerify(string ip, int port)
         {
             string serial = ip + ":" + port;
+            if (cancelScan) return null;
             int e1;
             Run(adbPath, "connect " + serial, 6000, out e1);
             for (int i = 0; i < 4; i++)
             {
-                Thread.Sleep(400);
+                if (SleepCancel(400)) return null;
                 int e2;
                 string o2 = Run(adbPath, "devices", 6000, out e2);
-                if (Regex.IsMatch(o2, Regex.Escape(serial) + @"\s+device"))
-                    return serial;
+                string on = OnlineSerial(o2, ip);
+                if (IsOurSerial(on, ip)) return on;   // 返回 adb 里的真实 serial（可能是 mDNS 名或 IP:端口）
                 // 若显示 offline（会话变脏），断开重连一次
                 if (i == 1 && Regex.IsMatch(o2, Regex.Escape(serial) + @"\s+offline"))
                 {
+                    if (cancelScan) return null;
                     Log("检测到 " + serial + " 处于 offline，正在断开重连...");
                     Run(adbPath, "disconnect " + serial, 4000, out e2);
-                    Thread.Sleep(400);
+                    if (SleepCancel(400)) return null;
                     Run(adbPath, "connect " + serial, 6000, out e2);
                 }
             }
-            // 兜底：重启 adb 服务再连一次（解决顽固 offline）
+            if (cancelScan) return null;
+            // 兜底：重启 adb 服务再连一次（解决顽固 offline）——可被取消中断
             int e3;
             Log("尝试重启 adb 服务后重连 " + serial + " ...");
             Run(adbPath, "disconnect " + serial, 4000, out e3);
+            if (cancelScan) { Log("已取消探测。"); return null; }
             Run(adbPath, "kill-server", 6000, out e3);
-            Thread.Sleep(700);
+            if (SleepCancel(700)) return null;
             Run(adbPath, "start-server", 8000, out e3);
+            if (cancelScan) return null;
             Run(adbPath, "connect " + serial, 8000, out e3);
-            Thread.Sleep(900);
+            if (SleepCancel(900)) return null;
             string o4 = Run(adbPath, "devices", 6000, out e3);
-            if (Regex.IsMatch(o4, Regex.Escape(serial) + @"\s+device"))
-                return serial;
+            string on4 = OnlineSerial(o4, ip);
+            if (IsOurSerial(on4, ip)) return on4;
             return null;
         }
 
@@ -437,14 +487,28 @@ namespace ScrcpyController
                         {
                             found = AdbConnectVerify(pp[0], lport);
                             if (found != null) Log("该端口仍可用: " + found);
+                            if (cancelScan) { Log("已取消探测。"); return; }
                         }
                     }
                     // 1) mDNS
                     if (found == null)
                     {
                         Log("① 尝试 mDNS 自动发现...");
-                        try { found = MdnsDetect(); } catch (Exception ex) { Log("mDNS 出错: " + ex.Message); }
-                        if (found != null) Log("mDNS 发现设备: " + found);
+                        try
+                        {
+                            string maddr = MdnsDetect();
+                            if (maddr != null)
+                            {
+                                Match mm = Regex.Match(maddr, @"(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})");
+                                if (mm.Success)
+                                {
+                                    found = AdbConnectVerify(mm.Groups[1].Value, int.Parse(mm.Groups[2].Value));
+                                    if (found != null) Log("mDNS 发现并连接: " + found);
+                                }
+                                else { found = maddr; Log("mDNS 发现设备: " + found); }
+                            }
+                        }
+                        catch (Exception ex) { Log("mDNS 出错: " + ex.Message); }
                     }
 
                     // 2) 确定 IP
@@ -473,6 +537,7 @@ namespace ScrcpyController
                             Log("② 直连指定端口 " + ip + ":" + ps + " ...");
                             found = AdbConnectVerify(ip, ps);
                             if (found != null) Log("直连成功: " + found);
+                            if (cancelScan) { Log("已取消探测。"); return; }
                         }
                         else
                         {
@@ -480,6 +545,7 @@ namespace ScrcpyController
                             Log("② 先尝试起始端口 " + ip + ":" + ps + " ...");
                             found = AdbConnectVerify(ip, ps);
                             if (found != null) Log("起始端口可用: " + found);
+                            if (cancelScan) { Log("已取消探测。"); return; }
                         }
 
                         if (found == null && ps != pe)
@@ -531,7 +597,9 @@ namespace ScrcpyController
                 }
                 finally
                 {
+                    if (cancelScan) { SetStatus("已取消"); }
                     SetBusy(false);
+                    cancelScan = false;
                     bool running = scrcpyProc != null && !scrcpyProc.HasExited;
                     SetStopButton(running, "停止投屏");
                 }
