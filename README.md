@@ -149,7 +149,7 @@ publish.ps1               一键发布到 GitHub
 - 📱 **微信扫码赞赏**：
 
 <p align="center">
-  <img src="assets/wechat_tip_qr.png" width="260" alt="微信赞赏码">
+  <img src="assets/wechat_tip_qr_v2.png" width="200" alt="微信赞赏码">
 </p>
 
 > 也可以在爱发电页面选择金额赞助；仓库右上角「Sponsor」按钮指向爱发电。
