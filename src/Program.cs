@@ -114,7 +114,8 @@ namespace ScrcpyController
             y += 40;
 
             var lblSerial = new Label() { Text = "当前设备:", Left = 12, Top = y + 3, Width = 64 };
-            txtSerial = new TextBox() { Left = 80, Top = y, Width = 300, ReadOnly = true };
+            txtSerial = new TextBox() { Left = 80, Top = y, Width = 300 };
+            // 允许手动填写/修改（IP:端口 或 adb-serial）；探测成功时也会自动填入
             this.Controls.AddRange(new Control[] { lblSerial, txtSerial });
             y += 36;
 
@@ -518,7 +519,7 @@ namespace ScrcpyController
                     {
                         if (string.IsNullOrEmpty(ip))
                         {
-                            Log("mDNS 未发现，尝试从 Tailscale 识别手机 IP...");
+                            Log("③ mDNS 未发现，尝试从 Tailscale 识别手机 IP...");
                             string tip = TailscalePhoneIp();
                             if (tip != null) { ip = tip; SetText(txtIp, tip); Log("Tailscale 手机 IP: " + tip); }
                         }
@@ -536,7 +537,7 @@ namespace ScrcpyController
 
                         if (ps == pe)
                         {
-                            Log("② 直连指定端口 " + ip + ":" + ps + " ...");
+                            Log("④ 直连指定端口 " + ip + ":" + ps + " ...");
                             found = AdbConnectVerify(ip, ps);
                             if (found != null) Log("直连成功: " + found);
                             if (cancelScan) { Log("已取消探测。"); return; }
@@ -544,7 +545,7 @@ namespace ScrcpyController
                         else
                         {
                             // 先试起始端口（通常等于手机当前无线调试端口）。adb connect 自带较长超时，适合 Tailscale 等高延迟网络
-                            Log("② 先尝试起始端口 " + ip + ":" + ps + " ...");
+                            Log("④ 先尝试起始端口 " + ip + ":" + ps + " ...");
                             found = AdbConnectVerify(ip, ps);
                             if (found != null) Log("起始端口可用: " + found);
                             if (cancelScan) { Log("已取消探测。"); return; }
@@ -552,7 +553,7 @@ namespace ScrcpyController
 
                         if (found == null && ps != pe)
                         {
-                            Log("②' 扫描 " + ip + " 端口 " + ps + "-" + pe + " ...");
+                            Log("⑤ 扫描 " + ip + " 端口 " + ps + "-" + pe + " ...");
                             Stopwatch sw = Stopwatch.StartNew();
                             int mid = Math.Min(pe, 50000);
                             List<int> ports = ScanPorts(ip, ps, mid, 1200, 600);
@@ -565,7 +566,7 @@ namespace ScrcpyController
                             if (ports.Count == 0) Log("扫描结束，未发现开放端口（用时 " + sw.Elapsed.TotalSeconds.ToString("0.0") + "s）。");
                             else Log("开放端口: " + string.Join(",", ports.Select(delegate(int x) { return x.ToString(); }).ToArray()) + "（用时 " + sw.Elapsed.TotalSeconds.ToString("0.0") + "s）");
 
-                            Log("③ 逐个尝试 adb 连接以确认 adb 端口...");
+                            Log("⑥ 逐个尝试 adb 连接以确认 adb 端口...");
                             foreach (int pt in ports)
                             {
                                 if (cancelScan) { Log("已取消探测。"); return; }
