@@ -126,7 +126,6 @@ macos/install_macos.sh     macOS 依赖安装
 macos/build_app.sh         macOS 打包 .app
 app.ico / assets/icon.png  图标
 build.ps1                 Windows 一键构建
-publish.ps1               一键发布到 GitHub
 ```
 
 ## ⚙️ 工作原理
