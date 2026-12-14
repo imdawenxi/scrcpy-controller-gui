@@ -116,7 +116,9 @@ namespace ScrcpyController
             var lblSerial = new Label() { Text = "当前设备:", Left = 12, Top = y + 3, Width = 64 };
             txtSerial = new TextBox() { Left = 80, Top = y, Width = 300 };
             // 允许手动填写/修改（IP:端口 或 adb-serial）；探测成功时也会自动填入
-            this.Controls.AddRange(new Control[] { lblSerial, txtSerial });
+            var btnConnectSerial = new Button() { Text = "连接当前设备", Left = 388, Top = y - 2, Width = 110, Height = 26 };
+            btnConnectSerial.Click += (s, e) => ConnectCurrentDevice();
+            this.Controls.AddRange(new Control[] { lblSerial, txtSerial, btnConnectSerial });
             y += 36;
 
             var lblPair = new Label() { Text = "配对(新设备):", Left = 12, Top = y + 3, Width = 90 };
@@ -606,6 +608,53 @@ namespace ScrcpyController
                     bool running = scrcpyProc != null && !scrcpyProc.HasExited;
                     SetStopButton(running, "停止投屏");
                 }
+            });
+            th.IsBackground = true;
+            th.Start();
+        }
+
+        void ConnectCurrentDevice()
+        {
+            string s = txtSerial.Text.Trim();
+            if (s.Length == 0) { Log("请先在『当前设备』填写手机『无线调试』页显示的 IP:端口（或 adb serial）。"); return; }
+            SetBusy(true);
+            SetStatus("连接中...");
+            Thread th = new Thread(delegate()
+            {
+                try
+                {
+                    string found = null;
+                    Match m = Regex.Match(s, @"^(?<ip>\d{1,3}(?:\.\d{1,3}){3}):(?<port>\d{2,5})$");
+                    if (m.Success)
+                    {
+                        Log("连接当前设备: adb connect " + s + " ...");
+                        found = AdbConnectVerify(m.Groups["ip"].Value, int.Parse(m.Groups["port"].Value));
+                        if (found == null)
+                        {
+                            Log("连接失败: " + s + "（确认无线调试已开、IP:端口正确、手机与电脑在同一可达网络）");
+                            SetStatus("连接失败");
+                            return;
+                        }
+                        Log("连接成功: " + found);
+                        SetText(txtSerial, found);
+                    }
+                    else
+                    {
+                        int ec;
+                        string o = Run(adbPath, "devices", 6000, out ec);
+                        if (Regex.IsMatch(o, Regex.Escape(s) + @"\s+device")) { found = s; Log("设备已在线: " + s); }
+                        else { Log("该 serial 当前不在线: " + s + "（若填的是 IP:端口，请确认格式为 IP:端口）"); SetStatus("连接失败"); return; }
+                    }
+                    string model = GetModel(found);
+                    string ipOnly = found.Contains(":") ? found.Split(':')[0] : found;
+                    try { UpsertDevice(ipOnly, found, model); SaveSettings(); } catch { }
+                    SetText(txtSerial, found);
+                    SetStatus("已连接 " + found + (string.IsNullOrEmpty(model) ? "" : " (" + model + ")"));
+                    SetBusy(false);
+                    LaunchScrcpy(found);
+                }
+                catch (Exception ex) { Log("连接异常: " + ex.Message); SetStatus("出错"); }
+                finally { SetBusy(false); }
             });
             th.IsBackground = true;
             th.Start();
